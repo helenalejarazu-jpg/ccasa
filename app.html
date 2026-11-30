@@ -400,7 +400,7 @@ var MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','se
 function fechaAct(){var d=LAST_UPDATE||new Date();return d.getDate()+' de '+MESES[d.getMonth()]+' de '+d.getFullYear();}
 function refDate(){var d=LAST_UPDATE||new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
 function spStatus(t,isErr){var el=document.getElementById('sp-state');if(el){el.textContent=t;el.style.color=isErr?'#b42318':'';}}
-async function spToken(){var req={scopes:SP.scopes,account:spAccount};try{return (await msalApp.acquireTokenSilent(req)).accessToken;}catch(e){var r=await msalApp.acquireTokenPopup({scopes:SP.scopes});spAccount=r.account;return r.accessToken;}}
+async function spToken(){var req={scopes:SP.scopes,account:spAccount};try{return (await msalApp.acquireTokenSilent(req)).accessToken;}catch(e){await msalApp.acquireTokenRedirect({scopes:SP.scopes,account:spAccount});throw Error('Renovando la sesión…');}}
 async function gfetch(url,opt){opt=opt||{};var t=await spToken();opt.headers=Object.assign({Authorization:'Bearer '+t},opt.headers||{});var r=await fetch(url.startsWith('http')?url:'https://graph.microsoft.com/v1.0'+url,opt);if(!r.ok){var tx='';try{tx=(await r.json()).error.message;}catch(e){}throw Error(r.status+' '+tx);}return r;}
 function itemToData(it){var f=it.fields,d={_spId:it.id,_etag:it.eTag,_orden:Number(f.Orden||0)};SP_FIELDS.forEach(function(x){d[x[1]]=f[x[0]]==null?'':String(f[x[0]]);});d.tareas_pendientes_aux='';return d;}
 async function loadFromSharePoint(){spStatus('Cargando datos de SharePoint…');var url='/sites/'+SP.site+'/lists/'+SP.list+'/items?expand=fields&$top=500',items=[];while(url){var j=await (await gfetch(url)).json();items=items.concat(j.value);url=j['@odata.nextLink'];}
@@ -416,7 +416,7 @@ async function spInit(){try{msalApp=new msal.PublicClientApplication({auth:{clie
  var r=await msalApp.handleRedirectPromise();if(r&&r.account)spAccount=r.account;if(!spAccount){var acc=msalApp.getAllAccounts();if(acc.length)spAccount=acc[0];}
  if(spAccount)await loadFromSharePoint();else spStatus('Inicia sesión con tu cuenta de Microsoft (la misma del SharePoint de CCASA) para ver y editar los datos.');}
  catch(e){spStatus('No se han podido cargar los datos: '+e.message,true);}}
-async function spLogin(){try{var r=await msalApp.loginPopup({scopes:SP.scopes});spAccount=r.account;await loadFromSharePoint();}catch(e){if(String(e.errorCode||'').indexOf('popup')>=0){msalApp.loginRedirect({scopes:SP.scopes});return;}spStatus('No se ha podido iniciar sesión: '+e.message,true);}}
+async function spLogin(){try{spStatus('Abriendo el inicio de sesión de Microsoft…');await msalApp.loginRedirect({scopes:SP.scopes});}catch(e){spStatus('No se ha podido iniciar sesión: '+e.message,true);}}
 
 // ----- Edición de fichas -----
 var editableFields={desc_proy:'Acción proyectada',desc_real:'Actuaciones realizadas',tareas:'Tareas pendientes',evidencia:'Documentos de evidencia',fecha_proy:'Fecha proyectada',fecha_real:'Fecha realizada',horas_real:'Horas de dedicación real',presupuesto:'Presupuesto',cumplimiento:'Estado'};
